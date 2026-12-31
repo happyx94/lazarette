@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.23.x", "stable"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go vet -tags integration ./...
+      - run: go test -race -count=1 -v ./...
+      - name: staticcheck
+        if: matrix.go == 'stable'
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+
+  integration:
+    runs-on: ubuntu-latest
+    env:
+      LITELLM_IMAGE: ghcr.io/berriai/litellm:v1.115.1
+      LAZARETTE_PROXY_URL: http://localhost:4000
+      LAZARETTE_MASTER_KEY: sk-ci-master-key-not-secret
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: litellm
+          POSTGRES_PASSWORD: litellm-ci
+          POSTGRES_DB: litellm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U litellm"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: start proxy
+        run: |
+          docker run -d --name litellm --network host \
+            -e DATABASE_URL=postgresql://litellm:litellm-ci@localhost:5432/litellm \
+            -e LITELLM_MASTER_KEY="$LAZARETTE_MASTER_KEY" \
+            -e STORE_MODEL_IN_DB=True \
+            "$LITELLM_IMAGE" --port 4000
+      - name: wait for readiness
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:4000/health/readiness | grep -q '"db":"connected"'; then
+              echo ready; exit 0
+            fi
+            sleep 4
+          done
+          docker logs --tail 200 litellm
+          exit 1
+      - run: go test -tags integration -race -count=1 -v -run Integration ./...
+      - name: proxy logs
+        if: failure()
+        run: docker logs --tail 300 litellm
