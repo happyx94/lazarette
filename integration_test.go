@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +42,7 @@ func TestIntegration(t *testing.T) {
 		for {
 			r, err := c.Readiness(ctx)
 			if err == nil && r.DB == "connected" {
-				t.Logf("proxy %s ready, db %s", r.LiteLLMVersion, r.DB)
+				t.Logf("proxy ready, db %s", r.DB)
 				break
 			}
 			if time.Now().After(deadline) {
@@ -236,12 +237,19 @@ func TestIntegration(t *testing.T) {
 		if ub.Blocked == nil || *ub.Blocked {
 			t.Fatalf("unblock: %+v", ub)
 		}
+		// Regenerate needs an enterprise license on the proxy. Without one
+		// the proxy refuses, which still checks the error path.
 		rk, err := c.RegenerateKey(ctx, &lazarette.RegenerateKeyRequest{Key: hash})
-		if err != nil {
+		var regenErr *lazarette.APIError
+		switch {
+		case err == nil:
+			if rk.Key == "" || rk.Key == k.Key {
+				t.Fatalf("regenerate: %+v", rk)
+			}
+		case errors.As(err, &regenErr) && strings.Contains(regenErr.Message, "Enterprise"):
+			t.Logf("regenerate refused without license: %d", regenErr.StatusCode)
+		default:
 			t.Fatal(err)
-		}
-		if rk.Key == "" || rk.Key == k.Key {
-			t.Fatalf("regenerate: %+v", rk)
 		}
 		deleted, err := c.DeleteKeys(ctx, nil, []string{alias})
 		if err != nil {
@@ -296,11 +304,12 @@ func TestIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("spend logs total %d", p.Total)
-		if _, err := c.TeamSpendReport(ctx, now.AddDate(0, 0, -1), now, teamID); err != nil {
+		cost, err := c.CalculateSpend(ctx, "gpt-4o-mini", []map[string]any{{"role": "user", "content": "hello there"}})
+		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.UserSpendReport(ctx, now.AddDate(0, 0, -1), now, userID); err != nil {
-			t.Fatal(err)
+		if cost <= 0 {
+			t.Fatalf("cost %v", cost)
 		}
 	})
 

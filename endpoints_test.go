@@ -324,34 +324,6 @@ func TestSpendLogs(t *testing.T) {
 	}
 }
 
-func TestSpendReports(t *testing.T) {
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	end := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
-	c, s := fake(t, 200, `[{"api_key":"h1","total_cost":1.5}]`)
-	rows, err := c.TeamSpendReport(ctx, start, end, "t1")
-	if err != nil || len(rows) != 1 {
-		t.Fatal(err, rows)
-	}
-	s.want(t, "GET", "/team/spend/report")
-	q, _ := url.ParseQuery(s.query)
-	if q.Get("start_date") != "2026-01-01" || q.Get("end_date") != "2026-01-31" || q.Get("team_id") != "t1" {
-		t.Fatal(s.query)
-	}
-
-	c, s = fake(t, 200, `[]`)
-	if _, err := c.UserSpendReport(ctx, start, end, "u1"); err != nil {
-		t.Fatal(err)
-	}
-	s.want(t, "GET", "/user/spend/report")
-	q, _ = url.ParseQuery(s.query)
-	if q.Get("internal_user_id") != "u1" {
-		t.Fatal(s.query)
-	}
-	if _, err := c.UserSpendReport(ctx, time.Time{}, end, ""); err == nil {
-		t.Fatal("want error")
-	}
-}
-
 func TestCalculateSpend(t *testing.T) {
 	c, s := fake(t, 200, `{"cost":0.0042}`)
 	cost, err := c.CalculateSpend(ctx, "fake", []map[string]any{{"role": "user", "content": "hi"}})

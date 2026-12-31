@@ -99,53 +99,6 @@ func (c *Client) SpendLogs(ctx context.Context, opts *SpendLogsOptions) (*SpendL
 	return &out, nil
 }
 
-// SpendReportRow is one row of a team or user spend report, grouped by key
-// with a per-model breakdown. Its shape is left to the proxy.
-type SpendReportRow = map[string]any
-
-const reportDateLayout = "2006-01-02"
-
-// TeamSpendReport returns spend for a team between two dates (inclusive,
-// UTC days), from GET /team/spend/report. An empty teamID uses the caller's
-// team.
-func (c *Client) TeamSpendReport(ctx context.Context, start, end time.Time, teamID string) ([]SpendReportRow, error) {
-	q, err := reportQuery(start, end)
-	if err != nil {
-		return nil, err
-	}
-	setStr(q, "team_id", teamID)
-	var out []SpendReportRow
-	if err := c.do(ctx, "GET", "/team/spend/report", q, nil, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// UserSpendReport returns spend for an internal user between two dates,
-// from GET /user/spend/report. An empty userID uses the caller's user.
-func (c *Client) UserSpendReport(ctx context.Context, start, end time.Time, userID string) ([]SpendReportRow, error) {
-	q, err := reportQuery(start, end)
-	if err != nil {
-		return nil, err
-	}
-	setStr(q, "internal_user_id", userID)
-	var out []SpendReportRow
-	if err := c.do(ctx, "GET", "/user/spend/report", q, nil, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func reportQuery(start, end time.Time) (url.Values, error) {
-	if start.IsZero() || end.IsZero() {
-		return nil, errors.New("lazarette: spend report needs start and end")
-	}
-	q := url.Values{}
-	q.Set("start_date", start.UTC().Format(reportDateLayout))
-	q.Set("end_date", end.UTC().Format(reportDateLayout))
-	return q, nil
-}
-
 // CalculateSpend asks the proxy what a request to model with these chat
 // messages would cost, using the proxy's pricing for that model.
 func (c *Client) CalculateSpend(ctx context.Context, model string, messages []map[string]any) (float64, error) {

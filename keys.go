@@ -262,6 +262,9 @@ func (c *Client) ListKeys(ctx context.Context, opts *ListKeysOptions) (*KeyList,
 
 // RegenerateKey replaces a key's secret, optionally changing its settings.
 // The returned Key.Key holds the new secret.
+//
+// The proxy only allows this with an enterprise license; without one it
+// answers with an error, returned as *APIError.
 func (c *Client) RegenerateKey(ctx context.Context, req *RegenerateKeyRequest) (*Key, error) {
 	if req == nil || req.Key == "" {
 		return nil, errors.New("lazarette: RegenerateKey needs Key")

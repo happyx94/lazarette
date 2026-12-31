@@ -99,10 +99,10 @@ Pass key hashes (`HashKey`) rather than secrets to lookups that use query string
 | Users | `NewUser`, `UpdateUser`, `DeleteUsers`, `UserInfo`, `ListUsers` | `/user/*` |
 | Models | `AddModel`, `ModelInfo`, `DeleteModel`, `ListModels` | `/model/new`, `/model/info`, `/model/delete`, `/v1/models` |
 | Budgets | `NewBudget`, `UpdateBudget`, `DeleteBudget`, `BudgetInfo`, `ListBudgets` | `/budget/*` |
-| Spend | `SpendLogs`, `TeamSpendReport`, `UserSpendReport`, `CalculateSpend` | `/spend/logs/v2`, `/team/spend/report`, `/user/spend/report`, `/spend/calculate` |
+| Spend | `SpendLogs`, `CalculateSpend` | `/spend/logs/v2`, `/spend/calculate` |
 | Health | `Liveliness`, `Readiness` | `/health/liveliness`, `/health/readiness` |
 
-Endpoints marked enterprise-only, beta or deprecated upstream are left out.
+Endpoints that need an enterprise license (spend reports, tag spend), beta or deprecated ones are left out. `RegenerateKey` is included but the proxy only allows it with an enterprise license; without one you get an `*APIError`.
 
 ## Proxy versions
 

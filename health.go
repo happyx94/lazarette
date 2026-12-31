@@ -8,7 +8,8 @@ import (
 	"encoding/json"
 )
 
-// Readiness is the response of GET /health/readiness.
+// Readiness is the response of GET /health/readiness. The proxy may only
+// fill Status and DB on this public probe.
 type Readiness struct {
 	Status         string `json:"status"`
 	DB             string `json:"db,omitempty"`

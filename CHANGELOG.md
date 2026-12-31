@@ -16,6 +16,6 @@ All notable changes are listed here. The format follows
 - Users: new, update, delete, info, list.
 - Models: add, info, delete, list (`/v1/models`).
 - Budgets: new, update, delete, info, list.
-- Spend: paged spend logs, team and user spend reports, cost calculation.
+- Spend: paged spend logs and cost calculation.
 - Health: liveliness and readiness.
 - Integration tests against the LiteLLM proxy v1.115.1 with Postgres.
