@@ -23,9 +23,9 @@ type Budget struct {
 	ModelTPMLimit       map[string]int64 `json:"model_tpm_limit,omitempty"`
 	ModelRPMLimit       map[string]int64 `json:"model_rpm_limit,omitempty"`
 	BudgetDuration      string           `json:"budget_duration,omitempty"`
-	BudgetResetAt       *Time            `json:"budget_reset_at,omitempty"`
-	CreatedAt           *Time            `json:"created_at,omitempty"`
-	UpdatedAt           *Time            `json:"updated_at,omitempty"`
+	BudgetResetAt       Time             `json:"budget_reset_at,omitempty"`
+	CreatedAt           Time             `json:"created_at,omitempty"`
+	UpdatedAt           Time             `json:"updated_at,omitempty"`
 	CreatedBy           string           `json:"created_by,omitempty"`
 	UpdatedBy           string           `json:"updated_by,omitempty"`
 
@@ -35,6 +35,9 @@ type Budget struct {
 
 // UnmarshalJSON decodes a budget and keeps the raw object in Raw.
 func (b *Budget) UnmarshalJSON(data []byte) error {
+	if isNull(data) {
+		return nil
+	}
 	type plain Budget
 	var p plain
 	if err := json.Unmarshal(data, &p); err != nil {
@@ -59,6 +62,19 @@ type BudgetRequest struct {
 	ModelMaxBudget      map[string]any   `json:"model_max_budget,omitempty"`
 	ModelTPMLimit       map[string]int64 `json:"model_tpm_limit,omitempty"`
 	ModelRPMLimit       map[string]int64 `json:"model_rpm_limit,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r BudgetRequest) MarshalJSON() ([]byte, error) {
+	type plain BudgetRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // NewBudget creates a budget.
@@ -69,6 +85,9 @@ func (c *Client) NewBudget(ctx context.Context, req *BudgetRequest) (*Budget, er
 	var out Budget
 	if err := c.do(ctx, "POST", "/budget/new", nil, req, &out); err != nil {
 		return nil, err
+	}
+	if out.Raw == nil {
+		return nil, errNull
 	}
 	return &out, nil
 }
@@ -82,6 +101,9 @@ func (c *Client) UpdateBudget(ctx context.Context, req *BudgetRequest) (*Budget,
 	if err := c.do(ctx, "POST", "/budget/update", nil, req, &out); err != nil {
 		return nil, err
 	}
+	if out.Raw == nil {
+		return nil, errNull
+	}
 	return &out, nil
 }
 
@@ -93,7 +115,8 @@ func (c *Client) DeleteBudget(ctx context.Context, budgetID string) error {
 	return c.do(ctx, "POST", "/budget/delete", nil, map[string]string{"id": budgetID}, nil)
 }
 
-// BudgetInfo returns the budgets with the given ids.
+// BudgetInfo returns the budgets with the given ids. Ids the proxy does not
+// know are skipped (it answers null for them).
 func (c *Client) BudgetInfo(ctx context.Context, budgetIDs ...string) ([]Budget, error) {
 	if len(budgetIDs) == 0 {
 		return nil, errors.New("lazarette: BudgetInfo needs at least one id")
@@ -102,7 +125,7 @@ func (c *Client) BudgetInfo(ctx context.Context, budgetIDs ...string) ([]Budget,
 	if err := c.do(ctx, "POST", "/budget/info", nil, map[string][]string{"budgets": budgetIDs}, &out); err != nil {
 		return nil, err
 	}
-	return out, nil
+	return dropNullBudgets(out), nil
 }
 
 // ListBudgets returns all budgets.
@@ -111,5 +134,16 @@ func (c *Client) ListBudgets(ctx context.Context) ([]Budget, error) {
 	if err := c.do(ctx, "GET", "/budget/list", nil, nil, &out); err != nil {
 		return nil, err
 	}
-	return out, nil
+	return dropNullBudgets(out), nil
+}
+
+// dropNullBudgets removes entries that were JSON null.
+func dropNullBudgets(in []Budget) []Budget {
+	out := in[:0]
+	for _, b := range in {
+		if b.Raw != nil {
+			out = append(out, b)
+		}
+	}
+	return out
 }

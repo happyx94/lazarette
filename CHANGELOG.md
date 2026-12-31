@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-31
+
 ### Added
 
 - Client with bearer auth, `WithHTTPClient`, `WithUserAgent`,
@@ -19,3 +21,9 @@ All notable changes are listed here. The format follows
 - Spend: paged spend logs and cost calculation.
 - Health: liveliness and readiness.
 - Integration tests against the LiteLLM proxy v1.115.1 with Postgres.
+- `Extra` on request structs for explicit nulls, empty lists and unmodeled
+  fields.
+- `IsNotFound`, `IsUnauthorized` (401) and `IsForbidden` (403).
+
+[Unreleased]: https://github.com/happyx94/lazarette/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/happyx94/lazarette/releases/tag/v0.1.0

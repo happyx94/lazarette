@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -20,8 +21,8 @@ type SpendLog struct {
 	TotalTokens      int64           `json:"total_tokens"`
 	PromptTokens     int64           `json:"prompt_tokens"`
 	CompletionTokens int64           `json:"completion_tokens"`
-	StartTime        *Time           `json:"startTime,omitempty"`
-	EndTime          *Time           `json:"endTime,omitempty"`
+	StartTime        Time            `json:"startTime,omitempty"`
+	EndTime          Time            `json:"endTime,omitempty"`
 	Model            string          `json:"model"`
 	ModelID          string          `json:"model_id,omitempty"`
 	ModelGroup       string          `json:"model_group,omitempty"`
@@ -39,6 +40,9 @@ type SpendLog struct {
 
 // UnmarshalJSON decodes a spend log row and keeps the raw object in Raw.
 func (s *SpendLog) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return nil
+	}
 	type plain SpendLog
 	var p plain
 	if err := json.Unmarshal(b, &p); err != nil {
@@ -49,17 +53,21 @@ func (s *SpendLog) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// SpendLogsOptions filters GET /spend/logs/v2. Start and End are required.
+// SpendLogsOptions filters GET /spend/logs/v2. Start and End are required
+// and both inclusive; the proxy works in whole seconds, so End is rounded
+// up to the next second.
 type SpendLogsOptions struct {
 	Start, End time.Time
 	Page       int // 1-based
 	PageSize   int // 1..1000; proxy default 50
-	APIKey     string
-	UserID     string
-	TeamID     string
-	RequestID  string
-	Model      string
-	KeyAlias   string
+	// APIKey is the key's hashed token. A plaintext key (starting with
+	// "sk-") is hashed locally and never sent.
+	APIKey    string
+	UserID    string
+	TeamID    string
+	RequestID string
+	Model     string
+	KeyAlias  string
 	// Status is "success" or "failure".
 	Status string
 }
@@ -71,6 +79,9 @@ type SpendLogPage struct {
 	Page       int        `json:"page"`
 	PageSize   int        `json:"page_size"`
 	TotalPages int        `json:"total_pages"`
+	// TotalIsCapped means the proxy stopped counting: Total and TotalPages
+	// are lower bounds, so page until Data comes back short instead.
+	TotalIsCapped bool `json:"total_is_capped"`
 }
 
 const spendTimeLayout = "2006-01-02 15:04:05"
@@ -82,10 +93,14 @@ func (c *Client) SpendLogs(ctx context.Context, opts *SpendLogsOptions) (*SpendL
 	}
 	q := url.Values{}
 	q.Set("start_date", opts.Start.UTC().Format(spendTimeLayout))
-	q.Set("end_date", opts.End.UTC().Format(spendTimeLayout))
+	q.Set("end_date", opts.End.UTC().Add(time.Second-1).Truncate(time.Second).Format(spendTimeLayout))
 	setInt(q, "page", opts.Page)
 	setInt(q, "page_size", opts.PageSize)
-	setStr(q, "api_key", opts.APIKey)
+	apiKey := opts.APIKey
+	if strings.HasPrefix(apiKey, "sk-") {
+		apiKey = HashKey(apiKey)
+	}
+	setStr(q, "api_key", apiKey)
 	setStr(q, "user_id", opts.UserID)
 	setStr(q, "team_id", opts.TeamID)
 	setStr(q, "request_id", opts.RequestID)

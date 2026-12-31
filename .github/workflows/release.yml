@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
+      - name: check Version matches the tag
+        run: grep -q "const Version = \"${GITHUB_REF_NAME#v}\"" client.go || { echo "client.go Version does not match ${GITHUB_REF_NAME}"; exit 1; }
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: release notes
@@ -24,11 +26,12 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           ver="${tag#v}"
           awk -v v="$ver" '
-            $0 ~ "^## \\[?"v"\\]?" {on=1; next}
+            index($0, "## [" v "]") == 1 {on=1; next}
             on && /^## / {exit}
+            on && /^\[/ {exit}
             on {print}
           ' CHANGELOG.md > notes.md
-          if [ ! -s notes.md ]; then echo "Release $tag" > notes.md; fi
+          if ! grep -q '[^[:space:]]' notes.md; then echo "no CHANGELOG section for $ver"; exit 1; fi
           cat notes.md
       - name: create release
         env:
@@ -38,7 +41,11 @@ jobs:
         run: |
           mod=$(go list -m)
           for i in 1 2 3 4 5; do
-            curl -fsS "https://proxy.golang.org/${mod}/@v/${GITHUB_REF_NAME}.info" && exit 0
+            if curl -fsS "https://proxy.golang.org/${mod}/@v/${GITHUB_REF_NAME}.info"; then
+              curl -fsS "https://proxy.golang.org/${mod}/@v/list" || true
+              curl -fsS "https://pkg.go.dev/fetch/${mod}@${GITHUB_REF_NAME}" -X POST -o /dev/null || true
+              exit 0
+            fi
             sleep 10
           done
           exit 1

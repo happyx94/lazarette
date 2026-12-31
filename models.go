@@ -14,24 +14,23 @@ import (
 // a JSON object, which the proxy returns for some stored model fields.
 type Object map[string]any
 
-// UnmarshalJSON decodes an object, a JSON-encoded object string, or null.
+// UnmarshalJSON decodes an object or a JSON-encoded object string. Anything
+// else (null, arrays, other strings) leaves o nil instead of failing the
+// whole response; the original value is still in the parent's Raw, where
+// the parent has one.
 func (o *Object) UnmarshalJSON(b []byte) error {
+	*o = nil
 	if len(b) > 0 && b[0] == '"' {
 		var s string
-		if err := json.Unmarshal(b, &s); err != nil {
-			return err
-		}
-		if s == "" {
-			*o = nil
+		if json.Unmarshal(b, &s) != nil {
 			return nil
 		}
 		b = []byte(s)
 	}
 	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		return err
+	if json.Unmarshal(b, &m) == nil {
+		*o = m
 	}
-	*o = m
 	return nil
 }
 
@@ -52,7 +51,7 @@ type StoredModel struct {
 	ModelName     string `json:"model_name"`
 	LiteLLMParams Object `json:"litellm_params,omitempty"`
 	ModelInfo     Object `json:"model_info,omitempty"`
-	CreatedAt     *Time  `json:"created_at,omitempty"`
+	CreatedAt     Time   `json:"created_at,omitempty"`
 	CreatedBy     string `json:"created_by,omitempty"`
 }
 

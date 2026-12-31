@@ -128,7 +128,7 @@ func TestIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.TeamInfo.TeamAlias != "it-"+suffix {
+		if info.Team.TeamAlias != "it-"+suffix {
 			t.Fatalf("info: %+v", info)
 		}
 		ts, err := c.ListTeams(ctx, nil)
@@ -169,8 +169,8 @@ func TestIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.UserInfo.UserID != userID || !slices.Contains(info.UserInfo.Teams, teamID) {
-			t.Fatalf("info: %+v", info.UserInfo)
+		if info.User.UserID != userID || !slices.Contains(info.User.Teams, teamID) {
+			t.Fatalf("info: %+v", info.User)
 		}
 		l, err := c.ListUsers(ctx, &lazarette.ListUsersOptions{UserIDs: []string{userID}})
 		if err != nil {

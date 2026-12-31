@@ -9,16 +9,20 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // Key is a virtual key as returned by the /key endpoints.
 //
-// Key holds the plaintext secret and is only set by GenerateKey and
-// RegenerateKey. Token is the hashed key, which is what /key/list returns and
-// what the other endpoints accept in place of the secret.
+// Key holds the plaintext secret after GenerateKey and RegenerateKey (and
+// so does Raw); UpdateKey echoes back whatever identifier you sent. Token is
+// the hashed key, which is what /key/list returns and what the other
+// endpoints accept in place of the secret. String and GoString redact Key
+// and omit Raw, so printing a Key with fmt does not show the secret.
 type Key struct {
 	Key                 string             `json:"key,omitempty"`
 	Token               string             `json:"token,omitempty"`
@@ -32,7 +36,7 @@ type Key struct {
 	MaxBudget           *float64           `json:"max_budget,omitempty"`
 	SoftBudget          *float64           `json:"soft_budget,omitempty"`
 	BudgetDuration      string             `json:"budget_duration,omitempty"`
-	BudgetResetAt       *Time              `json:"budget_reset_at,omitempty"`
+	BudgetResetAt       Time               `json:"budget_reset_at,omitempty"`
 	BudgetID            string             `json:"budget_id,omitempty"`
 	TPMLimit            *int64             `json:"tpm_limit,omitempty"`
 	RPMLimit            *int64             `json:"rpm_limit,omitempty"`
@@ -42,9 +46,9 @@ type Key struct {
 	Metadata            map[string]any     `json:"metadata,omitempty"`
 	Tags                []string           `json:"tags,omitempty"`
 	Blocked             *bool              `json:"blocked,omitempty"`
-	Expires             *Time              `json:"expires,omitempty"`
-	CreatedAt           *Time              `json:"created_at,omitempty"`
-	UpdatedAt           *Time              `json:"updated_at,omitempty"`
+	Expires             Time               `json:"expires,omitempty"`
+	CreatedAt           Time               `json:"created_at,omitempty"`
+	UpdatedAt           Time               `json:"updated_at,omitempty"`
 	CreatedBy           string             `json:"created_by,omitempty"`
 	UpdatedBy           string             `json:"updated_by,omitempty"`
 
@@ -56,6 +60,9 @@ type Key struct {
 // UnmarshalJSON accepts a key object or, as /key/list returns by default, a
 // bare hashed token string.
 func (k *Key) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return nil
+	}
 	if len(b) > 0 && b[0] == '"' {
 		*k = Key{}
 		return json.Unmarshal(b, &k.Token)
@@ -114,6 +121,19 @@ type GenerateKeyRequest struct {
 	SendInviteEmail  *bool   `json:"send_invite_email,omitempty"`
 	AutoRotate       *bool   `json:"auto_rotate,omitempty"`
 	RotationInterval *string `json:"rotation_interval,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r GenerateKeyRequest) MarshalJSON() ([]byte, error) {
+	type plain GenerateKeyRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // UpdateKeyRequest is the body of POST /key/update. Key (plaintext or hashed)
@@ -125,6 +145,19 @@ type UpdateKeyRequest struct {
 	TempBudgetExpiry   *time.Time `json:"temp_budget_expiry,omitempty"`
 	AutoRotate         *bool      `json:"auto_rotate,omitempty"`
 	RotationInterval   *string    `json:"rotation_interval,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r UpdateKeyRequest) MarshalJSON() ([]byte, error) {
+	type plain UpdateKeyRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // RegenerateKeyRequest is the body of POST /key/regenerate. Key is required.
@@ -135,6 +168,19 @@ type RegenerateKeyRequest struct {
 	NewKey *string `json:"new_key,omitempty"`
 	// GracePeriod keeps the old key valid for a while, e.g. "24h".
 	GracePeriod *string `json:"grace_period,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r RegenerateKeyRequest) MarshalJSON() ([]byte, error) {
+	type plain RegenerateKeyRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // HashKey returns the hashed form of a plaintext key (hex SHA-256), which
@@ -143,6 +189,26 @@ type RegenerateKeyRequest struct {
 func HashKey(key string) string {
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])
+}
+
+// String formats the key with the secret redacted and Raw left out.
+func (k Key) String() string {
+	type plain Key
+	return fmt.Sprintf("%+v", plain(k.redacted()))
+}
+
+// GoString is like String for the %#v verb.
+func (k Key) GoString() string {
+	type plain Key
+	return fmt.Sprintf("%#v", plain(k.redacted()))
+}
+
+func (k Key) redacted() Key {
+	if k.Key != "" {
+		k.Key = "sk-[redacted]"
+	}
+	k.Raw = nil
+	return k
 }
 
 // GenerateKey creates a virtual key. The returned Key.Key holds the secret;
@@ -189,10 +255,14 @@ func (c *Client) DeleteKeys(ctx context.Context, keys, aliases []string) ([]stri
 	return out.DeletedKeys, nil
 }
 
-// KeyInfo returns one key. Pass the hashed token rather than the secret: the
-// value goes in the query string, which proxies and access logs may record.
-// An empty key returns the key the client authenticates with.
+// KeyInfo returns one key by its hashed token. A plaintext key (starting
+// with "sk-") is hashed locally with HashKey and never sent, since the value
+// goes in the query string. When the client authenticates with a virtual
+// key, an empty key returns that key.
 func (c *Client) KeyInfo(ctx context.Context, key string) (*Key, error) {
+	if strings.HasPrefix(key, "sk-") {
+		key = HashKey(key)
+	}
 	q := url.Values{}
 	if key != "" {
 		q.Set("key", key)

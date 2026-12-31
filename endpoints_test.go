@@ -68,7 +68,7 @@ func TestTeamInfo(t *testing.T) {
 	if s.query != "team_id=t1" {
 		t.Fatal(s.query)
 	}
-	if ti.TeamInfo.TeamAlias != "eng" || len(ti.Keys) != 1 || len(ti.TeamMemberships) != 1 {
+	if ti.Team.TeamAlias != "eng" || len(ti.Keys) != 1 || len(ti.TeamMemberships) != 1 {
 		t.Fatalf("%+v", ti)
 	}
 	if _, err := c.TeamInfo(ctx, ""); err == nil {
@@ -180,7 +180,7 @@ func TestUserInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.want(t, "GET", "/user/info")
-	if s.query != "user_id=u1" || ui.UserInfo.Spend != 2 || len(ui.Keys) != 1 || len(ui.Teams) != 1 {
+	if s.query != "user_id=u1" || ui.User.Spend != 2 || len(ui.Keys) != 1 || len(ui.Teams) != 1 {
 		t.Fatalf("%s %+v", s.query, ui)
 	}
 	if _, err := c.UserInfo(ctx, ""); err == nil {

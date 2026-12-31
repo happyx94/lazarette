@@ -24,7 +24,7 @@ func TestGenerateKey(t *testing.T) {
 	s.field(t, "spend", 0)
 	s.field(t, "key_type", "llm_api")
 	s.absent(t, "duration", "rpm_limit", "metadata", "key", "blocked")
-	if k.Key != "sk-new" || k.Token != "abc123" || *k.MaxBudget != 10 || k.Expires != nil || len(k.Raw) == 0 {
+	if k.Key != "sk-new" || k.Token != "abc123" || *k.MaxBudget != 10 || k.Expires.IsSet() || len(k.Raw) == 0 {
 		t.Fatalf("%+v", k)
 	}
 }

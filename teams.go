@@ -27,14 +27,14 @@ type Team struct {
 	Spend               float64        `json:"spend"`
 	MaxBudget           *float64       `json:"max_budget,omitempty"`
 	BudgetDuration      string         `json:"budget_duration,omitempty"`
-	BudgetResetAt       *Time          `json:"budget_reset_at,omitempty"`
+	BudgetResetAt       Time           `json:"budget_reset_at,omitempty"`
 	TPMLimit            *int64         `json:"tpm_limit,omitempty"`
 	RPMLimit            *int64         `json:"rpm_limit,omitempty"`
 	MaxParallelRequests *int64         `json:"max_parallel_requests,omitempty"`
 	Metadata            map[string]any `json:"metadata,omitempty"`
-	Blocked             bool           `json:"blocked"`
-	CreatedAt           *Time          `json:"created_at,omitempty"`
-	UpdatedAt           *Time          `json:"updated_at,omitempty"`
+	Blocked             *bool          `json:"blocked,omitempty"`
+	CreatedAt           Time           `json:"created_at,omitempty"`
+	UpdatedAt           Time           `json:"updated_at,omitempty"`
 
 	// Raw is the full JSON object as sent by the proxy.
 	Raw json.RawMessage `json:"-"`
@@ -42,6 +42,9 @@ type Team struct {
 
 // UnmarshalJSON decodes a team and keeps the raw object in Raw.
 func (t *Team) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return nil
+	}
 	type plain Team
 	var p plain
 	if err := json.Unmarshal(b, &p); err != nil {
@@ -81,12 +84,38 @@ type NewTeamRequest struct {
 	// TeamID sets a custom id. Leave nil to let the proxy create one.
 	TeamID           *string  `json:"team_id,omitempty"`
 	MembersWithRoles []Member `json:"members_with_roles,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r NewTeamRequest) MarshalJSON() ([]byte, error) {
+	type plain NewTeamRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // UpdateTeamRequest is the body of POST /team/update. TeamID is required.
 type UpdateTeamRequest struct {
 	TeamParams
 	TeamID string `json:"team_id"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r UpdateTeamRequest) MarshalJSON() ([]byte, error) {
+	type plain UpdateTeamRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // NewTeam creates a team.
@@ -123,21 +152,21 @@ func (c *Client) DeleteTeams(ctx context.Context, teamIDs ...string) error {
 	return c.do(ctx, "POST", "/team/delete", nil, map[string][]string{"team_ids": teamIDs}, nil)
 }
 
-// TeamInfo is the response of GET /team/info.
-type TeamInfo struct {
-	TeamID   string `json:"team_id"`
-	TeamInfo Team   `json:"team_info"`
-	Keys     []Key  `json:"keys"`
+// TeamInfoResponse is the response of GET /team/info.
+type TeamInfoResponse struct {
+	TeamID string `json:"team_id"`
+	Team   Team   `json:"team_info"`
+	Keys   []Key  `json:"keys"`
 	// TeamMemberships holds per-member budget rows, left raw.
 	TeamMemberships []json.RawMessage `json:"team_memberships"`
 }
 
 // TeamInfo returns a team with its keys and memberships.
-func (c *Client) TeamInfo(ctx context.Context, teamID string) (*TeamInfo, error) {
+func (c *Client) TeamInfo(ctx context.Context, teamID string) (*TeamInfoResponse, error) {
 	if teamID == "" {
 		return nil, errors.New("lazarette: empty team id")
 	}
-	var out TeamInfo
+	var out TeamInfoResponse
 	if err := c.do(ctx, "GET", "/team/info", url.Values{"team_id": {teamID}}, nil, &out); err != nil {
 		return nil, err
 	}

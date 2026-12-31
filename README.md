@@ -11,10 +11,10 @@ Go tools that manage a LiteLLM proxy (operators, Terraform providers, secrets pl
 
 - Standard library only (`net/http`, `encoding/json`)
 - `context.Context` on every call
-- Optional request fields are pointers, so unset fields are not sent
+- Optional request fields are pointers, so unset fields are not sent; use a request's `Extra` map to send an explicit `null` or `[]` (to clear a field on update) or a field the struct does not model
 - Unknown response fields are ignored; most types keep the raw JSON in `Raw`
 - Errors come back as `*lazarette.APIError` with the status code and the proxy's message and type
-- Response bodies are size capped; keys are redacted from error messages
+- Response bodies are size capped; keys are redacted from error messages, and printing a `Key` with `fmt` hides the secret
 
 ## Install
 
@@ -81,14 +81,17 @@ func main() {
 Handling errors:
 
 ```go
-info, err := c.KeyInfo(ctx, lazarette.HashKey(secret))
+_, err := c.KeyInfo(ctx, secret)
 var apiErr *lazarette.APIError
 if errors.As(err, &apiErr) {
 	log.Printf("proxy said %d %s: %s", apiErr.StatusCode, apiErr.Type, apiErr.Message)
 }
+if lazarette.IsNotFound(err) {
+	// no such key
+}
 ```
 
-Pass key hashes (`HashKey`) rather than secrets to lookups that use query strings, such as `KeyInfo`, so secrets stay out of access logs.
+`KeyInfo` and the `APIKey` spend log filter put the key in the query string, so they hash a plaintext `sk-` key locally (`HashKey`) and only send the hash.
 
 ## Coverage
 

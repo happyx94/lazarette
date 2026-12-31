@@ -23,6 +23,9 @@ type Readiness struct {
 
 // UnmarshalJSON decodes the readiness payload and keeps it in Raw.
 func (r *Readiness) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return nil
+	}
 	type plain Readiness
 	var p plain
 	if err := json.Unmarshal(b, &p); err != nil {

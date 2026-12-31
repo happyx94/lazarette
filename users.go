@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 )
@@ -22,13 +23,13 @@ type User struct {
 	Spend          float64            `json:"spend"`
 	MaxBudget      *float64           `json:"max_budget,omitempty"`
 	BudgetDuration string             `json:"budget_duration,omitempty"`
-	BudgetResetAt  *Time              `json:"budget_reset_at,omitempty"`
+	BudgetResetAt  Time               `json:"budget_reset_at,omitempty"`
 	TPMLimit       *int64             `json:"tpm_limit,omitempty"`
 	RPMLimit       *int64             `json:"rpm_limit,omitempty"`
 	ModelSpend     map[string]float64 `json:"model_spend,omitempty"`
 	Metadata       map[string]any     `json:"metadata,omitempty"`
-	CreatedAt      *Time              `json:"created_at,omitempty"`
-	UpdatedAt      *Time              `json:"updated_at,omitempty"`
+	CreatedAt      Time               `json:"created_at,omitempty"`
+	UpdatedAt      Time               `json:"updated_at,omitempty"`
 
 	// Raw is the full JSON object as sent by the proxy.
 	Raw json.RawMessage `json:"-"`
@@ -36,6 +37,9 @@ type User struct {
 
 // UnmarshalJSON decodes a user and keeps the raw object in Raw.
 func (u *User) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return nil
+	}
 	type plain User
 	var p plain
 	if err := json.Unmarshal(b, &p); err != nil {
@@ -81,10 +85,24 @@ type NewUserRequest struct {
 	KeyAlias        *string  `json:"key_alias,omitempty"`
 	Duration        *string  `json:"duration,omitempty"`
 	Organizations   []string `json:"organizations,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r NewUserRequest) MarshalJSON() ([]byte, error) {
+	type plain NewUserRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // NewUserResponse is the response of POST /user/new. Key is the plaintext
-// secret of the key created with the user, if any.
+// secret of the key created with the user, if any. String and GoString
+// redact it.
 type NewUserResponse struct {
 	UserID    string   `json:"user_id"`
 	UserEmail string   `json:"user_email,omitempty"`
@@ -94,7 +112,26 @@ type NewUserResponse struct {
 	Token     string   `json:"token,omitempty"`
 	TeamID    string   `json:"team_id,omitempty"`
 	MaxBudget *float64 `json:"max_budget,omitempty"`
-	Expires   *Time    `json:"expires,omitempty"`
+	Expires   Time     `json:"expires,omitempty"`
+}
+
+// String formats the response with the key secret redacted.
+func (r NewUserResponse) String() string {
+	type plain NewUserResponse
+	return fmt.Sprintf("%+v", plain(r.redacted()))
+}
+
+// GoString is like String for the %#v verb.
+func (r NewUserResponse) GoString() string {
+	type plain NewUserResponse
+	return fmt.Sprintf("%#v", plain(r.redacted()))
+}
+
+func (r NewUserResponse) redacted() NewUserResponse {
+	if r.Key != "" {
+		r.Key = "sk-[redacted]"
+	}
+	return r
 }
 
 // UpdateUserRequest is the body of POST /user/update. UserID or UserEmail
@@ -103,6 +140,19 @@ type UpdateUserRequest struct {
 	UserParams
 	UserID *string  `json:"user_id,omitempty"`
 	Spend  *float64 `json:"spend,omitempty"`
+	// Extra is merged into the JSON body last. Use it to send an explicit
+	// null (nil value) or empty list, or fields this struct does not model.
+	Extra map[string]any `json:"-"`
+}
+
+// MarshalJSON encodes the request and merges Extra.
+func (r UpdateUserRequest) MarshalJSON() ([]byte, error) {
+	type plain UpdateUserRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil {
+		return nil, err
+	}
+	return mergeExtra(b, r.Extra)
 }
 
 // NewUser creates an internal user.
@@ -141,20 +191,20 @@ func (c *Client) DeleteUsers(ctx context.Context, userIDs ...string) error {
 	return c.do(ctx, "POST", "/user/delete", nil, map[string][]string{"user_ids": userIDs}, nil)
 }
 
-// UserInfo is the response of GET /user/info.
-type UserInfo struct {
-	UserID   string `json:"user_id"`
-	UserInfo User   `json:"user_info"`
-	Keys     []Key  `json:"keys"`
-	Teams    []Team `json:"teams"`
+// UserInfoResponse is the response of GET /user/info.
+type UserInfoResponse struct {
+	UserID string `json:"user_id"`
+	User   User   `json:"user_info"`
+	Keys   []Key  `json:"keys"`
+	Teams  []Team `json:"teams"`
 }
 
 // UserInfo returns a user with their keys and teams.
-func (c *Client) UserInfo(ctx context.Context, userID string) (*UserInfo, error) {
+func (c *Client) UserInfo(ctx context.Context, userID string) (*UserInfoResponse, error) {
 	if userID == "" {
 		return nil, errors.New("lazarette: empty user id")
 	}
-	var out UserInfo
+	var out UserInfoResponse
 	if err := c.do(ctx, "GET", "/user/info", url.Values{"user_id": {userID}}, nil, &out); err != nil {
 		return nil, err
 	}

@@ -13,9 +13,15 @@
 //	c, err := lazarette.NewClient("http://proxy:4000", os.Getenv("LITELLM_MASTER_KEY"))
 //	if err != nil { ... }
 //	key, err := c.GenerateKey(ctx, &lazarette.GenerateKeyRequest{
-//		KeyAlias:  lazarette.Ptr("ci-runner"),
-//		MaxBudget: lazarette.Ptr(10.0),
+//		KeyParams: lazarette.KeyParams{
+//			KeyAlias:  lazarette.Ptr("ci-runner"),
+//			MaxBudget: lazarette.Ptr(10.0),
+//		},
 //	})
+//
+// Optional request fields are pointers and are left out when nil. To send an
+// explicit null or an empty list (for example to clear a limit on update),
+// or a field this package does not model, use the request's Extra map.
 package lazarette
 
 import (
@@ -35,6 +41,9 @@ const Version = "0.1.0"
 
 // DefaultMaxResponseBytes caps how much of a response body the client reads.
 const DefaultMaxResponseBytes = 32 << 20
+
+// maxErrorBodyBytes caps how much of a non-2xx response body is read.
+const maxErrorBodyBytes = 64 << 10
 
 // Client talks to one LiteLLM proxy. It is safe for concurrent use.
 type Client struct {
@@ -130,7 +139,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint(path, q), rd)
 	if err != nil {
-		return fmt.Errorf("lazarette: %w", err)
+		return fmt.Errorf("lazarette: %s %s: %w", method, path, scrubErr(err))
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -147,15 +156,16 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		return fmt.Errorf("lazarette: %s %s: %w", method, path, scrubErr(err))
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		return newAPIError(method, path, resp.StatusCode, data, c.key)
+	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBody+1))
 	if err != nil {
 		return fmt.Errorf("lazarette: %s %s: read body: %w", method, path, err)
 	}
 	if int64(len(data)) > c.maxBody {
 		return fmt.Errorf("lazarette: %s %s: response larger than %d bytes", method, path, c.maxBody)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return newAPIError(method, path, resp.StatusCode, data, c.key)
 	}
 	if out == nil || len(bytes.TrimSpace(data)) == 0 {
 		return nil
@@ -165,6 +175,33 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	}
 	return nil
 }
+
+// errNull is returned when the proxy answers 2xx with a JSON null where an
+// object was expected.
+var errNull = errors.New("lazarette: proxy returned null")
+
+// mergeExtra adds extra's entries to the JSON object b. Entries in extra
+// win, so a nil value sends null and an empty slice sends [].
+func mergeExtra(b []byte, extra map[string]any) ([]byte, error) {
+	if len(extra) == 0 {
+		return b, nil
+	}
+	m := map[string]json.RawMessage{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range extra {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("lazarette: encode Extra[%q]: %w", k, err)
+		}
+		m[k] = raw
+	}
+	return json.Marshal(m)
+}
+
+// isNull reports whether b is the JSON literal null.
+func isNull(b []byte) bool { return bytes.Equal(bytes.TrimSpace(b), []byte("null")) }
 
 // scrubErr drops the URL from *url.Error so query values never end up in
 // error strings.

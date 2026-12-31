@@ -10,14 +10,15 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // APIError is returned when the proxy answers with a non-2xx status.
 //
 // Message and Type come from LiteLLM's error body, which is either
 // {"error": {"message", "type", "param", "code"}} or FastAPI's
-// {"detail": ...}. Anything that looks like a virtual key (sk-...) is
-// redacted from Message.
+// {"detail": ...}. Anything that looks like a virtual key (sk-...), and the
+// client's own key, is redacted from all string fields.
 type APIError struct {
 	StatusCode int    // HTTP status code
 	Method     string // request method
@@ -43,10 +44,11 @@ func (e *APIError) Error() string {
 // IsNotFound reports whether err is an *APIError with status 404.
 func IsNotFound(err error) bool { return hasStatus(err, http.StatusNotFound) }
 
-// IsUnauthorized reports whether err is an *APIError with status 401 or 403.
-func IsUnauthorized(err error) bool {
-	return hasStatus(err, http.StatusUnauthorized) || hasStatus(err, http.StatusForbidden)
-}
+// IsUnauthorized reports whether err is an *APIError with status 401.
+func IsUnauthorized(err error) bool { return hasStatus(err, http.StatusUnauthorized) }
+
+// IsForbidden reports whether err is an *APIError with status 403.
+func IsForbidden(err error) bool { return hasStatus(err, http.StatusForbidden) }
 
 func hasStatus(err error, code int) bool {
 	var ae *APIError
@@ -60,16 +62,30 @@ var keyLike = regexp.MustCompile(`sk-[A-Za-z0-9_\-]{4,}`)
 func newAPIError(method, path string, status int, body []byte, secret string) *APIError {
 	e := &APIError{StatusCode: status, Method: method, Path: path}
 	parseErrorBody(e, body)
-	msg := e.Message
-	if secret != "" {
-		msg = strings.ReplaceAll(msg, secret, "[redacted]")
-	}
-	msg = keyLike.ReplaceAllString(msg, "sk-[redacted]")
-	if len(msg) > maxErrMessage {
-		msg = msg[:maxErrMessage] + "..."
-	}
-	e.Message = msg
+	e.Message = scrubField(e.Message, secret, maxErrMessage)
+	e.Type = scrubField(e.Type, secret, maxErrField)
+	e.Param = scrubField(e.Param, secret, maxErrField)
+	e.Code = scrubField(e.Code, secret, maxErrField)
 	return e
+}
+
+const maxErrField = 128
+
+// scrubField redacts secrets from s and truncates it to at most max bytes
+// on a rune boundary.
+func scrubField(s, secret string, max int) string {
+	if secret != "" {
+		s = strings.ReplaceAll(s, secret, "[redacted]")
+	}
+	s = keyLike.ReplaceAllString(s, "sk-[redacted]")
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
 
 func parseErrorBody(e *APIError, body []byte) {
