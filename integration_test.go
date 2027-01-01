@@ -251,7 +251,7 @@ func TestIntegration(t *testing.T) {
 		default:
 			t.Fatal(err)
 		}
-		deleted, err := c.DeleteKeys(ctx, nil, []string{alias})
+		deleted, err := c.DeleteKeys(ctx, &lazarette.DeleteKeysRequest{KeyAliases: []string{alias}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,7 +314,7 @@ func TestIntegration(t *testing.T) {
 	})
 
 	t.Run("cleanup", func(t *testing.T) {
-		if err := c.RemoveTeamMember(ctx, teamID, userID, ""); err != nil {
+		if err := c.RemoveTeamMember(ctx, &lazarette.TeamMemberDeleteRequest{TeamID: teamID, UserID: userID}); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.DeleteUsers(ctx, userID); err != nil {

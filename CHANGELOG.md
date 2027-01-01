@@ -6,6 +6,24 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+### Changed
+
+- `DeleteKeys` now takes a `*DeleteKeysRequest` and `RemoveTeamMember` takes
+  a `*TeamMemberDeleteRequest`, in line with the other calls that send a
+  body. This breaks callers of 0.1.0. To migrate:
+
+  ```go
+  // 0.1.0
+  c.DeleteKeys(ctx, keys, aliases)
+  c.RemoveTeamMember(ctx, teamID, userID, "")
+
+  // 0.2.0
+  c.DeleteKeys(ctx, &lazarette.DeleteKeysRequest{Keys: keys, KeyAliases: aliases})
+  c.RemoveTeamMember(ctx, &lazarette.TeamMemberDeleteRequest{TeamID: teamID, UserID: userID})
+  ```
+
 ## [0.1.0] - 2026-12-31
 
 ### Added
@@ -25,5 +43,6 @@ All notable changes are listed here. The format follows
   fields.
 - `IsNotFound`, `IsUnauthorized` (401) and `IsForbidden` (403).
 
-[Unreleased]: https://github.com/happyx94/lazarette/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/happyx94/lazarette/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/happyx94/lazarette/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/happyx94/lazarette/releases/tag/v0.1.0

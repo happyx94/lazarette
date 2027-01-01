@@ -236,20 +236,25 @@ func (c *Client) UpdateKey(ctx context.Context, req *UpdateKeyRequest) (*Key, er
 	return &out, nil
 }
 
-// DeleteKeys deletes keys by key (plaintext or hashed) and/or alias and
-// returns what the proxy reports as deleted.
-func (c *Client) DeleteKeys(ctx context.Context, keys, aliases []string) ([]string, error) {
-	if len(keys) == 0 && len(aliases) == 0 {
-		return nil, errors.New("lazarette: DeleteKeys needs keys or aliases")
+// DeleteKeysRequest is the body of POST /key/delete. Set Keys, KeyAliases
+// or both.
+type DeleteKeysRequest struct {
+	// Keys are plaintext ("sk-...") or hashed keys. They go in the request
+	// body, never in the URL.
+	Keys       []string `json:"keys,omitempty"`
+	KeyAliases []string `json:"key_aliases,omitempty"`
+}
+
+// DeleteKeys deletes keys by key and/or alias and returns what the proxy
+// reports as deleted.
+func (c *Client) DeleteKeys(ctx context.Context, req *DeleteKeysRequest) ([]string, error) {
+	if req == nil || (len(req.Keys) == 0 && len(req.KeyAliases) == 0) {
+		return nil, errors.New("lazarette: DeleteKeys needs Keys or KeyAliases")
 	}
-	body := struct {
-		Keys       []string `json:"keys,omitempty"`
-		KeyAliases []string `json:"key_aliases,omitempty"`
-	}{keys, aliases}
 	var out struct {
 		DeletedKeys []string `json:"deleted_keys"`
 	}
-	if err := c.do(ctx, "POST", "/key/delete", nil, body, &out); err != nil {
+	if err := c.do(ctx, "POST", "/key/delete", nil, req, &out); err != nil {
 		return nil, err
 	}
 	return out.DeletedKeys, nil

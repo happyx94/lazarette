@@ -109,15 +109,23 @@ func TestAddTeamMembers(t *testing.T) {
 
 func TestRemoveTeamMember(t *testing.T) {
 	c, s := fake(t, 200, `{"team_id":"t1"}`)
-	if err := c.RemoveTeamMember(ctx, "t1", "u2", ""); err != nil {
+	if err := c.RemoveTeamMember(ctx, &TeamMemberDeleteRequest{TeamID: "t1", UserID: "u2"}); err != nil {
 		t.Fatal(err)
 	}
 	s.want(t, "POST", "/team/member_delete")
 	s.field(t, "team_id", "t1")
 	s.field(t, "user_id", "u2")
 	s.absent(t, "user_email")
-	if err := c.RemoveTeamMember(ctx, "t1", "", ""); err == nil {
-		t.Fatal("want error")
+	c2, s2 := fake(t, 200, `{"team_id":"t1"}`)
+	if err := c2.RemoveTeamMember(ctx, &TeamMemberDeleteRequest{TeamID: "t1", UserEmail: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	s2.field(t, "user_email", "a@example.com")
+	s2.absent(t, "user_id")
+	for _, bad := range []*TeamMemberDeleteRequest{nil, {TeamID: "t1"}, {UserID: "u2"}} {
+		if err := c.RemoveTeamMember(ctx, bad); err == nil {
+			t.Fatalf("want error for %+v", bad)
+		}
 	}
 }
 

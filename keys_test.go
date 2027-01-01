@@ -61,7 +61,7 @@ func TestUpdateKey(t *testing.T) {
 
 func TestDeleteKeys(t *testing.T) {
 	c, s := fake(t, 200, `{"deleted_keys":["k1","a1"]}`)
-	got, err := c.DeleteKeys(ctx, []string{"k1"}, []string{"a1"})
+	got, err := c.DeleteKeys(ctx, &DeleteKeysRequest{Keys: []string{"k1"}, KeyAliases: []string{"a1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,12 +72,15 @@ func TestDeleteKeys(t *testing.T) {
 		t.Fatal(got)
 	}
 	c2, s2 := fake(t, 200, `{"deleted_keys":["a1"]}`)
-	if _, err := c2.DeleteKeys(ctx, nil, []string{"a1"}); err != nil {
+	if _, err := c2.DeleteKeys(ctx, &DeleteKeysRequest{KeyAliases: []string{"a1"}}); err != nil {
 		t.Fatal(err)
 	}
 	s2.absent(t, "keys")
-	if _, err := c.DeleteKeys(ctx, nil, nil); err == nil {
-		t.Fatal("want error")
+	if _, err := c.DeleteKeys(ctx, &DeleteKeysRequest{}); err == nil {
+		t.Fatal("want error for empty request")
+	}
+	if _, err := c.DeleteKeys(ctx, nil); err == nil {
+		t.Fatal("want error for nil request")
 	}
 }
 

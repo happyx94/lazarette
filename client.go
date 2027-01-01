@@ -37,7 +37,7 @@ import (
 )
 
 // Version is the library version sent in the default User-Agent.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // DefaultMaxResponseBytes caps how much of a response body the client reads.
 const DefaultMaxResponseBytes = 32 << 20

@@ -214,15 +214,18 @@ func (c *Client) AddTeamMembers(ctx context.Context, req *TeamMemberAddRequest) 
 	return &out, nil
 }
 
+// TeamMemberDeleteRequest is the body of POST /team/member_delete. Set
+// UserID or UserEmail.
+type TeamMemberDeleteRequest struct {
+	TeamID    string `json:"team_id"`
+	UserID    string `json:"user_id,omitempty"`
+	UserEmail string `json:"user_email,omitempty"`
+}
+
 // RemoveTeamMember removes one member, by user id or email, from a team.
-func (c *Client) RemoveTeamMember(ctx context.Context, teamID, userID, userEmail string) error {
-	if teamID == "" || (userID == "" && userEmail == "") {
-		return errors.New("lazarette: RemoveTeamMember needs team id and user id or email")
+func (c *Client) RemoveTeamMember(ctx context.Context, req *TeamMemberDeleteRequest) error {
+	if req == nil || req.TeamID == "" || (req.UserID == "" && req.UserEmail == "") {
+		return errors.New("lazarette: RemoveTeamMember needs TeamID and UserID or UserEmail")
 	}
-	body := struct {
-		TeamID    string `json:"team_id"`
-		UserID    string `json:"user_id,omitempty"`
-		UserEmail string `json:"user_email,omitempty"`
-	}{teamID, userID, userEmail}
-	return c.do(ctx, "POST", "/team/member_delete", nil, body, nil)
+	return c.do(ctx, "POST", "/team/member_delete", nil, req, nil)
 }
