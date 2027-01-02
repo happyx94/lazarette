@@ -33,6 +33,52 @@ jobs:
         if: matrix.go == 'stable'
         run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
 
+  coverage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: test with coverage
+        run: go test -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+      - name: report
+        id: cov
+        run: |
+          go tool cover -func=coverage.out > coverage.txt
+          total=$(awk '/^total:/ {sub("%", "", $3); print $3}' coverage.txt)
+          echo "total=$total" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Coverage: ${total}%"
+            echo '```'
+            cat coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "coverage: ${total}% (floor 80%)"
+          awk -v t="$total" 'BEGIN { exit (t + 0 < 80) }' || { echo "coverage below 80%"; exit 1; }
+      - name: update badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOTAL: ${{ steps.cov.outputs.total }}
+        run: |
+          color=red
+          awk -v t="$TOTAL" 'BEGIN { exit !(t + 0 >= 80) }' && color=yellowgreen
+          awk -v t="$TOTAL" 'BEGIN { exit !(t + 0 >= 90) }' && color=brightgreen
+          mkdir -p "$RUNNER_TEMP/badges" && cd "$RUNNER_TEMP/badges"
+          git init -q -b badges
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$TOTAL" "$color" > coverage.json
+          if git fetch -q --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" badges 2>/dev/null \
+            && git show FETCH_HEAD:coverage.json 2>/dev/null | cmp -s - coverage.json; then
+            echo "badge unchanged"; exit 0
+          fi
+          git config user.name happyx94
+          git config user.email 18625907+happyx94@users.noreply.github.com
+          git add coverage.json
+          git commit -q -m "coverage ${TOTAL}%"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:badges
+
   integration:
     runs-on: ubuntu-latest
     env:

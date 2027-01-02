@@ -2,6 +2,7 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/happyx94/lazarette.svg)](https://pkg.go.dev/github.com/happyx94/lazarette)
 [![ci](https://github.com/happyx94/lazarette/actions/workflows/ci.yml/badge.svg)](https://github.com/happyx94/lazarette/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/happyx94/lazarette/badges/coverage.json)](https://github.com/happyx94/lazarette/actions/workflows/ci.yml?query=branch%3Amain)
 
 Go client for the admin API of the LiteLLM proxy: virtual keys, teams, users, budgets, models, spend and health.
 
